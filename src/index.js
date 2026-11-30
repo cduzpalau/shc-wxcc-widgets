@@ -13,7 +13,7 @@
 import { Desktop } from "@wxcc-desktop/sdk";
 import {
   readContract, fromContextsRow, isEmptyContract, mergeContract, deriveState, authVariant, maskBsn,
-  channelOf, zaakTypeFromTopic, firstName, sortZaken, fmtDate, safeUrl, esc, pickInteraction,
+  channelOf, normalizeTask, zaakTypeFromTopic, firstName, sortZaken, fmtDate, safeUrl, esc, pickInteraction,
 } from "./logic.js";
 import { STRINGS, tv, ZAAK_STATUSES } from "./i18n.js";
 import { STYLES } from "./styles.js";
@@ -68,7 +68,8 @@ class ShcBurgerbeeld extends HTMLElement {
     if (name !== "supabase-key") console.log(`${LOG} attr ${name}:`, newV);
     if (name === "selected-interaction" && newV && !newV.startsWith("$STORE")) {
       this.selectedId = newV;
-      this.ensureLoaded(this.current());
+      if (this.sdkReady && !this.items.has(newV)) this.loadExistingTasks(); // selected before any event reached us
+      else this.ensureLoaded(this.current());
     }
     if (name === "default-lang" && (newV === "nl" || newV === "en") && !this.storedLang()) this.uiLang = newV;
     this.render();
@@ -146,7 +147,8 @@ class ShcBurgerbeeld extends HTMLElement {
     this.render();
   }
 
-  upsertTask(task, render = true) {
+  upsertTask(raw, render = true) {
+    const task = normalizeTask(raw);
     if (!task || !task.interactionId) { console.warn(`${LOG} event without interactionId - ignored`, task); return; }
     const id = task.interactionId;
     const prev = this.items.get(id);

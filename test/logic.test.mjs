@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   readContract, fromContextsRow, isEmptyContract, mergeContract, deriveState, authVariant, maskBsn,
-  channelOf, zaakTypeFromTopic, firstName, sortZaken, fmtDate, safeUrl, esc, pickInteraction,
+  channelOf, normalizeTask, zaakTypeFromTopic, firstName, sortZaken, fmtDate, safeUrl, esc, pickInteraction,
 } from "../src/logic.js";
 import { STRINGS, tv } from "../src/i18n.js";
 
@@ -84,4 +84,14 @@ test("i18n: nl and en have the same keys; values translate", () => {
   assert.equal(tv("agent_requested", "nl"), "Burger vroeg om een medewerker");
   assert.equal(tv("", "nl"), "—");
   assert.equal(tv("Onbekende waarde", "en"), "Onbekende waarde");
+});
+
+test("normalizeTask: taskMap entries nest the interaction (desktop test 30-11-2026)", () => {
+  const n = normalizeTask({ interactionId: "i1", interaction: { mediaType: "telephony", callAssociatedData: cad({ AuthStatus: "Geverifieerd" }) } });
+  assert.equal(n.interactionId, "i1");
+  assert.equal(n.mediaType, "telephony");
+  assert.equal(readContract(n.callAssociatedData).AuthStatus, "Geverifieerd");
+  const flat = { interactionId: "i2", mediaType: "chat" };
+  assert.equal(normalizeTask(flat), flat);
+  assert.equal(normalizeTask(null), null);
 });

@@ -139,3 +139,14 @@ export function pickInteraction(tasks, selectedId) {
     list[0]
   );
 }
+
+/**
+ * Normalise a contact from an SDK event (`evt.data`) or from getTaskMap(): both can nest the interaction
+ * (`{ interactionId, interaction: { mediaType, callAssociatedData, ... } }`); events usually pass the interaction itself.
+ */
+export function normalizeTask(t) {
+  if (!t) return null;
+  const inner = t.interaction && typeof t.interaction === "object" ? t.interaction : null;
+  if (!inner) return t;
+  return { ...inner, interactionId: inner.interactionId || t.interactionId };
+}
