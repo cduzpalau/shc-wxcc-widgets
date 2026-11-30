@@ -47,6 +47,12 @@ class ShcBurgerbeeld extends HTMLElement {
     this.shadowRoot.addEventListener("click", (e) => this.onClick(e));
     this.shadowRoot.addEventListener("change", (e) => this.onChange(e));
     this.render();
+    console.log(`${LOG} connected`, {
+      supabaseUrl: this.sbUrl || "(missing)", supabaseKey: this.sbKey ? (this.sbKey.startsWith("$") ? "(unresolved)" : "set") : "(missing)",
+      selectedInteraction: this.getAttribute("selected-interaction") || "(none)", darkmode: this.getAttribute("darkmode"), lang: this.lang,
+    });
+    // console helper: shcBurgerbeeldDebug() dumps the widget state (contract fields only, never secrets)
+    window.shcBurgerbeeldDebug = () => this.debugDump();
     if (this.hasAttribute("demo")) this.initDemo();
     else this.initSDK();
   }
@@ -58,6 +64,7 @@ class ShcBurgerbeeld extends HTMLElement {
 
   attributeChangedCallback(name, oldV, newV) {
     if (oldV === newV) return;
+    if (name !== "supabase-key") console.log(`${LOG} attr ${name}:`, newV);
     if (name === "selected-interaction" && newV && !newV.startsWith("$STORE")) {
       this.selectedId = newV;
       this.ensureLoaded(this.current());
@@ -88,28 +95,32 @@ class ShcBurgerbeeld extends HTMLElement {
 
   // ---------- SDK ----------
   async initSDK() {
+    this.diag = "SDK init…";
     try {
+      console.log(`${LOG} SDK init start`);
       await Desktop.config.init(TAG, "shc-showcase");
       this.sdkReady = true;
+      this.diag = "SDK ok";
       this.agentName = firstName(Desktop.agentStateInfo?.latestData?.agentName);
       Desktop.agentStateInfo.addEventListener("updated", () => {
         this.agentName = firstName(Desktop.agentStateInfo?.latestData?.agentName) || this.agentName;
       });
-      const upsert = (evt) => this.upsertTask(evt?.data?.interaction || evt?.data);
       ["eAgentContact", "eAgentContactAssigned", "eAgentOfferContact"].forEach((e) =>
-        Desktop.agentContact.addEventListener(e, upsert));
+        Desktop.agentContact.addEventListener(e, (evt) => { this.logEvent(e, evt); this.upsertTask(evt?.data?.interaction || evt?.data); }));
       Desktop.agentContact.addEventListener("eAgentWrapup", (evt) => {
+        this.logEvent("eAgentWrapup", evt);
         const t = evt?.data?.interaction || evt?.data;
         this.upsertTask(t);
         const it = this.items.get(t?.interactionId);
         if (it) { it.wrap = true; this.render(); }
       });
       ["eAgentContactEnded", "eAgentContactWrappedUp", "eAgentOfferContactRona"].forEach((e) =>
-        Desktop.agentContact.addEventListener(e, (evt) => this.removeTask(evt, e)));
+        Desktop.agentContact.addEventListener(e, (evt) => { this.logEvent(e, evt); this.removeTask(evt, e); }));
       await this.loadExistingTasks();
       console.log(`${LOG} ready (agent ${this.agentName || "?"})`);
     } catch (error) {
       console.error(`${LOG} SDK init failed`, error?.data || error);
+      this.diag = "SDK failed";
       this.fatal = error?.message || String(error);
       this.render();
     }
@@ -119,6 +130,7 @@ class ShcBurgerbeeld extends HTMLElement {
     try {
       const map = (await Desktop.actions.getTaskMap?.()) || Desktop.agentContact.taskMap;
       const list = map instanceof Map ? [...map.values()] : Object.values(map || {});
+      console.log(`${LOG} existing tasks: ${list.length}`, list.map((t) => `${t?.interactionId} (${t?.mediaType})`));
       list.forEach((t) => this.upsertTask(t, false));
       this.render();
     } catch (e) {
@@ -134,10 +146,12 @@ class ShcBurgerbeeld extends HTMLElement {
   }
 
   upsertTask(task, render = true) {
-    if (!task || !task.interactionId) return;
+    if (!task || !task.interactionId) { console.warn(`${LOG} event without interactionId - ignored`, task); return; }
     const id = task.interactionId;
     const prev = this.items.get(id);
     const contract = readContract(task.callAssociatedData);
+    console.log(`${LOG} contact ${id} (${task.mediaType}) CAD keys:`, Object.keys(task.callAssociatedData || {}),
+      "contract:", contract, "-> state:", deriveState(contract, true));
     const item = prev || { citizen: null, zaken: null, load: "none", wrap: false, fallback: null };
     item.task = task;
     item.contract = item.fallback ? mergeContract(contract, item.fallback) : contract;
@@ -162,6 +176,22 @@ class ShcBurgerbeeld extends HTMLElement {
     this.render();
   }
 
+  logEvent(name, evt) {
+    const t = evt?.data?.interaction || evt?.data || {};
+    console.log(`${LOG} event ${name}`, { interactionId: t.interactionId || evt?.data?.interactionId, mediaType: t.mediaType, state: t.state, hasCAD: !!t.callAssociatedData });
+  }
+
+  debugDump() {
+    const out = {
+      version: VERSION, diag: this.diag, configured: this.configured, supabaseUrl: this.sbUrl, keySet: !!this.sbKey,
+      selectedId: this.selectedId, current: this.current()?.task?.interactionId || null,
+      items: [...this.items.values()].map((i) => ({ id: i.task.interactionId, mediaType: i.task.mediaType, contract: i.contract,
+        state: deriveState(i.contract, true), load: i.load, zaken: i.zaken?.length ?? null })),
+    };
+    console.log(`${LOG} debug`, out);
+    return out;
+  }
+
   current() {
     const list = [...this.items.values()].map((i) => i.task);
     const task = pickInteraction(list, this.selectedId);
@@ -181,6 +211,7 @@ class ShcBurgerbeeld extends HTMLElement {
       const res = await fetch(`${this.sbUrl}/rest/v1/${path}`, {
         method, headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal,
       });
+      console.log(`${LOG} Supabase ${method} ${path.split("?")[0]} -> ${res.status}`);
       if (res.status === 406 && one) return null; // PGRST116: no row
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       if (res.status === 204) return null;
@@ -349,7 +380,7 @@ class ShcBurgerbeeld extends HTMLElement {
         ${this.items.size > 1 ? this.renderSwitcher() : ""}
         <main>${this.fatal ? `<p class="error">SDK: ${esc(this.fatal)}</p>` : this.renderBody(item)}</main>
         ${this.toast ? `<div class="toast ${this.toast.isErr ? "err" : ""}">${esc(this.toast.msg)}</div>` : ""}
-        <footer>shc-burgerbeeld v${VERSION}</footer>
+        <footer>${esc(this.diag || "")}${this.diag ? " · " : ""}${this.items.size} contact(en) · shc-burgerbeeld v${VERSION}</footer>
       </div>`;
   }
 
