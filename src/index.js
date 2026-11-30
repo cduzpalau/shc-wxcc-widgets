@@ -7,7 +7,7 @@
  * MAND-05: no citizen data and no Supabase citizen call unless AuthStatus = Geverifieerd and CitizenId set.
  * MAND-10: no sentiment. MAND-08: agent first name only. BSN masked.
  *
- * Layout attributes: supabase-url, supabase-key, darkmode (or dark-mode), selected-interaction, lang (nl|en, default nl).
+ * Layout attributes: supabase-url, supabase-key, darkmode (or dark-mode), selected-interaction, default-lang (nl|en, default nl).
  * Attribute `demo` (local preview only): skips the SDK and shows mock contacts.
  */
 import { Desktop } from "@wxcc-desktop/sdk";
@@ -27,7 +27,7 @@ const TIMEOUT_MS = 5000;
 
 class ShcBurgerbeeld extends HTMLElement {
   static get observedAttributes() {
-    return ["supabase-url", "supabase-key", "darkmode", "dark-mode", "selected-interaction", "lang"];
+    return ["supabase-url", "supabase-key", "darkmode", "dark-mode", "selected-interaction", "default-lang"];
   }
 
   constructor() {
@@ -38,7 +38,8 @@ class ShcBurgerbeeld extends HTMLElement {
     this.agentName = "";
     this.form = null; // { mode: "create"|"update", ... }
     this.toast = "";
-    this.lang = this.initialLang();
+    // NB: never `this.lang` (native HTMLElement property -> sets an attribute -> constructor throws under createElement)
+    this.uiLang = this.initialLang();
     this.sdkReady = false;
   }
 
@@ -49,7 +50,7 @@ class ShcBurgerbeeld extends HTMLElement {
     this.render();
     console.log(`${LOG} connected`, {
       supabaseUrl: this.sbUrl || "(missing)", supabaseKey: this.sbKey ? (this.sbKey.startsWith("$") ? "(unresolved)" : "set") : "(missing)",
-      selectedInteraction: this.getAttribute("selected-interaction") || "(none)", darkmode: this.getAttribute("darkmode"), lang: this.lang,
+      selectedInteraction: this.getAttribute("selected-interaction") || "(none)", darkmode: this.getAttribute("darkmode"), lang: this.uiLang,
     });
     // console helper: shcBurgerbeeldDebug() dumps the widget state (contract fields only, never secrets)
     window.shcBurgerbeeldDebug = () => this.debugDump();
@@ -69,7 +70,7 @@ class ShcBurgerbeeld extends HTMLElement {
       this.selectedId = newV;
       this.ensureLoaded(this.current());
     }
-    if (name === "lang" && (newV === "nl" || newV === "en") && !this.storedLang()) this.lang = newV;
+    if (name === "default-lang" && (newV === "nl" || newV === "en") && !this.storedLang()) this.uiLang = newV;
     this.render();
   }
 
@@ -80,7 +81,7 @@ class ShcBurgerbeeld extends HTMLElement {
     return this.hasAttribute("demo") || (/^https:\/\//.test(this.sbUrl) && this.sbKey && !this.sbKey.startsWith("$"));
   }
   get dark() { return [this.getAttribute("darkmode"), this.getAttribute("dark-mode")].some((v) => String(v) === "true"); }
-  get t() { return STRINGS[this.lang]; }
+  get t() { return STRINGS[this.uiLang]; }
 
   storedLang() { try { return localStorage.getItem(LANG_KEY); } catch { return null; } }
   initialLang() {
@@ -88,7 +89,7 @@ class ShcBurgerbeeld extends HTMLElement {
     return s === "en" || s === "nl" ? s : "nl";
   }
   setLang(l) {
-    this.lang = l;
+    this.uiLang = l;
     try { localStorage.setItem(LANG_KEY, l); } catch { /* UI pref only */ }
     this.render();
   }
@@ -373,8 +374,8 @@ class ShcBurgerbeeld extends HTMLElement {
         <header>
           <h1>${t.title}</h1>
           <div class="lang" role="group" aria-label="Language">
-            <button data-act="lang" data-lang="nl" class="${this.lang === "nl" ? "on" : ""}">NL</button>
-            <button data-act="lang" data-lang="en" class="${this.lang === "en" ? "on" : ""}">EN</button>
+            <button data-act="lang" data-lang="nl" class="${this.uiLang === "nl" ? "on" : ""}">NL</button>
+            <button data-act="lang" data-lang="en" class="${this.uiLang === "en" ? "on" : ""}">EN</button>
           </div>
         </header>
         ${this.items.size > 1 ? this.renderSwitcher() : ""}
@@ -387,7 +388,7 @@ class ShcBurgerbeeld extends HTMLElement {
   renderSwitcher() {
     const chips = [...this.items.values()].map((i) => {
       const c = i.contract;
-      const label = `${tv(channelOf(c, i.task.mediaType), this.lang)}${c.CitizenName && deriveState(c, true) === "verified" ? " · " + esc(c.CitizenName) : ""}`;
+      const label = `${tv(channelOf(c, i.task.mediaType), this.uiLang)}${c.CitizenName && deriveState(c, true) === "verified" ? " · " + esc(c.CitizenName) : ""}`;
       return `<button data-act="select" data-id="${esc(i.task.interactionId)}" class="chip ${i === this.current() ? "on" : ""}">${label}</button>`;
     }).join("");
     return `<nav class="switch" aria-label="${this.t.otherContacts(this.items.size)}">${chips}</nav>`;
@@ -398,7 +399,7 @@ class ShcBurgerbeeld extends HTMLElement {
     if (!item) return `<div class="idle">${t.idle}</div>`;
     const c = item.contract;
     const state = deriveState(c, true);
-    const L = this.lang;
+    const L = this.uiLang;
     const variant = authVariant(c.AuthStatus);
     const badge = state === "verified"
       ? `<span class="badge ok">✔ ${esc(t.verifiedVia(tv(c.AuthMethod, L)))}</span>`
@@ -438,7 +439,7 @@ class ShcBurgerbeeld extends HTMLElement {
         <dt>${t.citizenId}</dt><dd>${esc(c.CitizenId)}</dd>
         ${z ? `<dt>${t.bsn}</dt><dd class="mono">${esc(maskBsn(z.bsn))}</dd>
         <dt>${t.city}</dt><dd>${esc(z.city || "—")}</dd>
-        <dt>${t.prefChannel}</dt><dd>${esc(tv(z.preferred_channel, this.lang))}</dd>` : ""}
+        <dt>${t.prefChannel}</dt><dd>${esc(tv(z.preferred_channel, this.uiLang))}</dd>` : ""}
       </dl></section>`;
   }
 
@@ -464,7 +465,7 @@ class ShcBurgerbeeld extends HTMLElement {
 
   renderCitizen(item) {
     const t = this.t;
-    const L = this.lang;
+    const L = this.uiLang;
     const c = item.contract;
     const rows = (item.zaken || []).map((z) => `
       <tr class="${z.id === c.CaseRef ? "hl" : ""}" ${z.id === c.CaseRef ? `title="${t.caseHighlight}"` : ""}>
@@ -487,7 +488,7 @@ class ShcBurgerbeeld extends HTMLElement {
 
   renderForm(item) {
     const t = this.t;
-    const L = this.lang;
+    const L = this.uiLang;
     const f = this.form;
     if (f.mode === "create") {
       return `<div class="form">

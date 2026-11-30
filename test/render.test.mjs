@@ -54,3 +54,17 @@ test("create zaak", async () => {
   await wait(900);
   assert.match(root.textContent, /Z-2026-1000/);
 });
+
+test("created with document.createElement (how the Agent Desktop mounts widgets)", async () => {
+  const dom = new JSDOM(`<!doctype html><body></body>`, { runScripts: "outside-only", pretendToBeVisual: true, url: "http://localhost/" });
+  dom.window.console.log = () => {};
+  dom.window.eval("window.AGENTX_SERVICE = {};");
+  dom.window.eval(bundle);
+  const el = dom.window.document.createElement("shc-burgerbeeld"); // throws if the constructor sets attributes
+  assert.equal(el.attributes.length, 0);
+  el.setAttribute("demo", "");
+  dom.window.document.body.appendChild(el);
+  await wait(900);
+  assert.match(el.shadowRoot.textContent, /Burgerbeeld/);
+  assert.match(el.shadowRoot.textContent, /Geverifieerd via PIN/);
+});

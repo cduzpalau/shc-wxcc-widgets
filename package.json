@@ -1,6 +1,6 @@
 {
   "name": "shc-burgerbeeld",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "W01 shc-burgerbeeld - SHC showcase citizen view (WxCC Agent Desktop widget)",
   "main": "dist/shc-burgerbeeld.js",
   "scripts": {
