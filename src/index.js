@@ -47,6 +47,8 @@ class ShcBurgerbeeld extends HTMLElement {
   connectedCallback() {
     this.shadowRoot.addEventListener("click", (e) => this.onClick(e));
     this.shadowRoot.addEventListener("change", (e) => this.onChange(e));
+    this.onResize = () => this.fitHeight();
+    window.addEventListener("resize", this.onResize);
     this.render();
     console.log(`${LOG} connected`, {
       supabaseUrl: this.sbUrl || "(missing)", supabaseKey: this.sbKey ? (this.sbKey.startsWith("$") ? "(unresolved)" : "set") : "(missing)",
@@ -59,6 +61,7 @@ class ShcBurgerbeeld extends HTMLElement {
   }
 
   disconnectedCallback() {
+    window.removeEventListener("resize", this.onResize);
     try { Desktop.agentContact.removeAllEventListeners(); } catch (e) { /* not initialised */ }
     try { Desktop.agentStateInfo.removeAllEventListeners(); } catch (e) { /* not initialised */ }
   }
@@ -177,6 +180,14 @@ class ShcBurgerbeeld extends HTMLElement {
       this.items.delete(id);
     }
     this.render();
+  }
+
+  /** Scroll fallback: if the tab panel gives no definite height, cap the widget at the visible window height. */
+  fitHeight() {
+    const root = this.shadowRoot.querySelector(".root");
+    if (!root) return;
+    const top = root.getBoundingClientRect().top;
+    if (top > 0 && top < window.innerHeight) root.style.maxHeight = `${Math.max(200, window.innerHeight - top - 4)}px`;
   }
 
   logEvent(name, evt) {
@@ -385,6 +396,7 @@ class ShcBurgerbeeld extends HTMLElement {
         ${this.toast ? `<div class="toast ${this.toast.isErr ? "err" : ""}">${esc(this.toast.msg)}</div>` : ""}
         <footer>${esc(this.diag || "")}${this.diag ? " · " : ""}${this.items.size} contact(en) · shc-burgerbeeld v${VERSION}</footer>
       </div>`;
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => this.fitHeight());
   }
 
   renderSwitcher() {
@@ -420,14 +432,21 @@ class ShcBurgerbeeld extends HTMLElement {
       citizenHtml = `<p class="hint">${t.unverifiedHint}</p>`;
     }
 
+    // Voice + verified: two columns (citizen left, zaken right) when the pane is wide enough (container query);
+    // digital channels and narrow panes: one column.
+    const twoCol = state === "verified" && chan === "Telefoon";
     return `
       ${wrap}
-      <div class="top">${badge}<span class="chip static">${esc(tv(chan, L))}</span>
-        ${state === "verified" ? `<button data-act="refresh" class="icon" title="${t.refresh}" aria-label="${t.refresh}">↻</button>` : ""}</div>
-      ${state === "verified" ? this.renderHead(item) : ""}
-      ${this.renderContact(c, L)}
-      ${chan === "Webchat" && (c.PageTitle || c.PageUrl) ? this.renderWeb(c) : ""}
-      ${citizenHtml}`;
+      <div class="cols ${twoCol ? "two" : ""}">
+        <div class="col">
+          <div class="top">${badge}<span class="chip static">${esc(tv(chan, L))}</span>
+            ${state === "verified" ? `<button data-act="refresh" class="icon" title="${t.refresh}" aria-label="${t.refresh}">↻</button>` : ""}</div>
+          ${state === "verified" ? this.renderHead(item) : ""}
+          ${this.renderContact(c, L)}
+          ${chan === "Webchat" && (c.PageTitle || c.PageUrl) ? this.renderWeb(c) : ""}
+        </div>
+        <div class="col">${citizenHtml}</div>
+      </div>`;
   }
 
   renderHead(item) {
