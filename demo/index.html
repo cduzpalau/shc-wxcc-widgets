@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>shc-burgerbeeld preview</title>
+  <style>
+    body { margin:0; background:#e5e7eb; font-family:system-ui,sans-serif; }
+    .wrap { display:flex; gap:16px; padding:16px; flex-wrap:wrap; }
+    .panel { width:460px; height:760px; overflow:auto; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.12); }
+  </style>
+</head>
+<body>
+  <!-- Local preview with mock contacts and in-memory data (attribute demo). Not used on the Agent Desktop. -->
+  <div class="wrap">
+    <div class="panel"><shc-burgerbeeld demo></shc-burgerbeeld></div>
+    <div class="panel"><shc-burgerbeeld demo dark-mode="true" selected-interaction="demo-chat-1"></shc-burgerbeeld></div>
+  </div>
+  <script>window.AGENTX_SERVICE = window.AGENTX_SERVICE || {}; /* the Agent Desktop provides this; stub for preview */</script>
+  <script src="../dist/shc-burgerbeeld.js"></script>
+</body>
+</html>
